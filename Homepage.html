@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Incoming Orders</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
+<style>
+:root{
+  --bg-app:#0f1116;--bg-card:#181b24;--bg-card2:#202430;--bg-input:#232734;
+  --border-subtle:#2e3445;--text-primary:#f5f5f7;--text-secondary:#b6bccb;--text-muted:#8a92a6;
+  --acc:#4f8cff;--multi:#a855f7;--multi-dark:#7e22ce;--online-text:#30d158;--offline-text:#ff453a;--warn:#fbbf24;--dan:#ff5c5c;
+  --ease-out:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{background:var(--bg-app);color:var(--text-primary);min-height:100vh;padding:16px 16px 110px;display:flex;justify-content:center}
+.container{width:100%;max-width:520px;min-width:0}
+.sticky-toolbar{position:sticky;top:0;z-index:100;background:rgba(15,17,22,.88);backdrop-filter:blur(18px);padding:10px 0 12px}
+.search-box{display:flex;align-items:center;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:999px;padding:9px 16px;gap:10px;transition:border-color .2s}
+.search-box:focus-within{border-color:var(--acc)}
+.search-box svg{width:18px;height:18px;stroke:var(--text-secondary)}
+.search-box input{background:none;border:none;outline:none;color:var(--text-primary);width:100%;font-size:15px}
+.proj-tabs{display:flex;gap:6px;margin-top:12px;background:var(--bg-card);padding:5px;border-radius:14px;border:1px solid var(--border-subtle)}
+.proj-tab-btn{flex:1;padding:9px 6px;border:none;border-radius:10px;background:transparent;color:var(--text-secondary);font-size:11.5px;font-weight:700;cursor:pointer;transition:all .2s var(--ease-out);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;line-height:1.15}
+.proj-tab-btn:hover{color:var(--text-primary);background:var(--bg-card2)}
+.proj-tab-btn.active{background:linear-gradient(135deg,var(--acc),#3b7af0);color:#fff;box-shadow:0 6px 18px rgba(79,140,255,.32)}
+.proj-tab-btn.multi-tab.active{background:linear-gradient(135deg,var(--multi),var(--multi-dark));box-shadow:0 6px 18px rgba(168,85,247,.36)}
+.proj-tab-count{font-size:10px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.14);color:inherit}
+h1{font-size:24px;font-weight:700;margin:10px 0 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.h1-left{display:flex;align-items:center;gap:8px;min-width:0}
+.refresh-btn{width:32px;height:32px;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-primary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:all .2s;flex-shrink:0}
+.refresh-btn:hover{border-color:var(--acc);color:var(--acc)}
+.refresh-btn.spinning svg{animation:spin .7s linear infinite}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+h1 span#projCount{font-size:13px;color:var(--text-muted);background:var(--bg-card);padding:4px 10px;border-radius:20px;border:1px solid var(--border-subtle);flex-shrink:0}
+.project-list{display:flex;flex-direction:column;gap:12px}
+.bulk-toolbar{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px}
+.bulk-select{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer}
+.bulk-select input,.project-select{width:17px;height:17px;accent-color:var(--acc);cursor:pointer;flex-shrink:0}
+.bulk-selected-count{font-size:11px;color:var(--text-muted);flex:1}
+.bulk-delete-btn{border:0;border-radius:9px;padding:8px 11px;background:var(--dan);color:#fff;font-weight:700;font-size:11px;cursor:pointer}
+.bulk-delete-btn:disabled{opacity:.38;cursor:not-allowed}
+.order-media-box,.order-perm-box{margin-top:10px;padding:10px;border:1px solid var(--border-subtle);border-radius:11px;background:#12151d}
+.order-media-title{font-size:11px;font-weight:800;color:var(--text-secondary);margin-bottom:8px;text-transform:uppercase}
+.order-media-img{display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;margin:6px 0}
+.order-media-audio{width:100%;margin:6px 0}
+.order-media-link{display:inline-block;color:#93c5fd;font-size:12px;overflow-wrap:anywhere;margin:4px 0}
+.order-perm-grid{display:flex;flex-wrap:wrap;gap:6px}
+.order-perm-pill{font-size:11px;padding:5px 8px;border-radius:8px;border:1px solid var(--border-subtle);color:var(--text-secondary)}
+.order-perm-pill.allowed{color:var(--online-text);border-color:rgba(48,209,88,.35);background:rgba(48,209,88,.1)}
+.order-perm-pill.denied{color:var(--offline-text);border-color:rgba(255,69,58,.35);background:rgba(255,69,58,.1)}
+.live-map-box{position:relative;margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid var(--border-subtle);background:#0b0d12}
+.live-map-frame{width:100%;height:220px;border:0;display:block}
+.map-refresh-btn{position:absolute;top:10px;right:10px;z-index:5;width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(15,17,22,.88);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.map-refresh-btn.spinning svg{animation:spin .7s linear infinite}
+.live-map-meta{padding:7px 10px;font-size:11px;color:var(--text-muted);background:#12151d;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+.project-card{background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:16px;padding:14px;display:grid;grid-template-columns:20px 72px minmax(0,1fr) auto;gap:12px;align-items:center;animation:cardIn .32s var(--ease-out) both;transition:transform .2s,border-color .2s;user-select:none;-webkit-user-select:none;overflow:hidden}
+.project-card:hover{transform:translateY(-2px);border-color:var(--acc)}
+.project-card.is-multi{background:linear-gradient(145deg,#1d172b 0%,#151823 100%);border:1.5px solid rgba(168,85,247,.55);box-shadow:0 8px 26px rgba(168,85,247,.12)}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.proj-thumb{width:72px;height:96px;border-radius:10px;background:#0b0d12;border:1px solid var(--border-subtle);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:11px;flex-shrink:0;position:relative}
+.proj-thumb img{width:100%;height:100%;object-fit:cover}
+.thumb-page-badge{position:absolute;bottom:4px;right:4px;background:rgba(168,85,247,.92);color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px}
+.proj-mid{min-width:0;overflow:hidden}
+.proj-title{font-size:16px;font-weight:700;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj-meta{font-size:12px;color:var(--text-muted);margin-bottom:6px}
+.proj-link-row{display:flex;align-items:center;gap:6px;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:8px;padding:6px 8px;margin-bottom:8px;width:100%;overflow:hidden}
+.proj-link-txt{flex:1 1 auto;min-width:0;font-size:11.5px;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:monospace}
+.icon-btn{width:34px;height:34px;flex-shrink:0;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-card2);color:var(--text-primary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:all .18s;text-decoration:none}
+.icon-btn:hover{border-color:var(--acc);transform:scale(1.06)}
+.icon-btn.dan{color:var(--dan)}
+.proj-actions{display:flex;flex-direction:column;gap:8px;flex-shrink:0;align-items:center}
+.badges-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.order-pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:#cbd5e1;background:var(--bg-card2);padding:4px 9px;border-radius:999px;border:1px solid var(--border-subtle)}
+.draft-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--warn);background:rgba(251,191,36,.12);padding:4px 9px;border-radius:999px;border:1px solid rgba(251,191,36,.35)}
+.multi-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#e9d5ff;background:rgba(168,85,247,.22);padding:4px 9px;border-radius:999px;border:1px solid rgba(168,85,247,.48)}
+.ctx-menu{position:fixed;z-index:3000;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:6px;min-width:150px;box-shadow:0 14px 36px rgba(0,0,0,.6);display:none;flex-direction:column}
+.ctx-menu.show{display:flex}
+.ctx-item{background:transparent;border:none;color:var(--dan);font-weight:700;font-size:13px;text-align:left;padding:10px 14px;border-radius:8px;cursor:pointer}
+.ctx-item:hover{background:var(--bg-card2)}
+.fab-wrap{position:fixed;bottom:24px;right:24px;z-index:1000;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.fab-menu{display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.fab-label{background:linear-gradient(135deg,var(--acc),#3b7af0);color:#fff;font-weight:700;font-size:12.5px;padding:10px 16px;border-radius:999px;border:none;cursor:pointer;opacity:0;transform:translateY(12px) scale(.92);pointer-events:none;transition:all .24s var(--ease-out);white-space:nowrap}
+.fab-label.multi{background:linear-gradient(135deg,var(--multi),var(--multi-dark))}
+.fab-wrap.open .fab-menu{pointer-events:auto}
+.fab-wrap.open .fab-label{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+.fab-btn{width:58px;height:58px;border-radius:50%;background:#fff;color:#000;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.55);transition:transform .25s var(--ease-out)}
+.fab-wrap.open .fab-btn{transform:rotate(45deg)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.76);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;z-index:2000}
+.modal-backdrop.show{display:flex}
+.modal-card{width:100%;max-width:480px;max-height:86vh;overflow-y:auto;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:18px;padding:18px;animation:popIn .25s var(--ease-out)}
+.confirm-card{max-width:360px;text-align:center}
+.confirm-title{font-size:17px;font-weight:700;margin-bottom:8px}
+.confirm-sub{font-size:13px;color:var(--text-muted);margin-bottom:18px}
+.confirm-actions{display:flex;gap:10px}
+.confirm-btn{flex:1;padding:11px;border-radius:10px;border:1px solid var(--border-subtle);font-weight:700;font-size:13.5px;cursor:pointer;background:var(--bg-card2);color:var(--text-primary)}
+.confirm-btn.yes{background:var(--dan);border-color:transparent;color:#fff}
+.confirm-btn.primary{background:var(--acc);border-color:transparent;color:#fff}
+.confirm-btn.multi{background:linear-gradient(135deg,var(--multi),var(--multi-dark));border-color:transparent;color:#fff}
+@keyframes popIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.page-tabs-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;padding:6px;background:var(--bg-input);border-radius:12px;border:1px solid var(--border-subtle)}
+.page-num-tab{min-width:36px;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-card2);color:var(--text-secondary);font-size:13px;font-weight:800;cursor:pointer}
+.page-num-tab.active{background:linear-gradient(135deg,var(--multi),var(--multi-dark));color:#fff;border-color:transparent}
+.multi-pages-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.multi-page-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-radius:12px;background:var(--bg-card2);border:1px solid var(--border-subtle)}
+.multi-page-item-left{display:flex;align-items:center;gap:10px;min-width:0}
+.multi-page-num-badge{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--multi),var(--multi-dark));color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.multi-page-title{font-size:13.5px;font-weight:700}
+.multi-page-sub{font-size:11px;color:var(--text-muted)}
+.order-card{background:var(--bg-card2);border:1px solid var(--border-subtle);border-radius:12px;padding:13px;margin-bottom:10px;cursor:pointer}
+.order-details{display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)}
+.order-card.open .order-details{display:block}
+.field-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}
+.status-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.status-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
+.status-badge.online{color:var(--online-text)}
+.status-badge.offline{color:var(--offline-text)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.empty{text-align:center;color:var(--text-muted);padding:36px 16px;background:var(--bg-card);border:1px dashed var(--border-subtle);border-radius:14px}
+.push-field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.push-field label{font-size:12px;color:var(--text-secondary);font-weight:600}
+.push-field input,.push-field textarea{width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;padding:10px 12px;color:var(--text-primary);font-size:13.5px;outline:none}
+.push-field textarea{min-height:90px;resize:vertical}
+.push-status{font-size:12px;color:var(--text-muted);margin-bottom:12px;min-height:18px}
+.pin-lock-btn{width:32px;height:32px;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-secondary);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.pin-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(9,11,17,.97);backdrop-filter:blur(22px)}
+.pin-gate.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.pin-panel{width:100%;max-width:370px;background:linear-gradient(160deg,#202635,#151923);border:1px solid #343d52;border-radius:25px;padding:30px 24px 24px;text-align:center}
+.pin-emblem{width:62px;height:62px;margin:0 auto 17px;border-radius:20px;display:grid;place-items:center;color:#9fc2ff;background:rgba(79,140,255,.18)}
+.pin-title{font-size:21px;font-weight:750;margin-bottom:7px}
+.pin-subtitle{font-size:13px;color:var(--text-muted);margin-bottom:22px}
+.pin-field{width:100%;height:52px;border-radius:13px;border:1px solid #39445b;background:#10141d;color:#fff;text-align:center;font-size:22px;font-weight:700;letter-spacing:8px;outline:none}
+.pin-error{min-height:20px;margin:9px 0 4px;color:#ff7373;font-size:12px;font-weight:600}
+.pin-submit{width:100%;height:48px;border:0;border-radius:13px;background:linear-gradient(135deg,#5b96ff,#3474ed);color:#fff;font-size:14px;font-weight:750;cursor:pointer}
+.pin-cancel{margin-top:13px;border:0;background:none;color:#8f9bb1;font-size:12px;cursor:pointer}
+.pin-panel.shake{animation:pinShake .42s ease}
+@keyframes pinShake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}
+body.pin-locked .container,body.pin-locked .fab-wrap,body.pin-locked .modal-backdrop,body.pin-locked .ctx-menu{filter:blur(8px);pointer-events:none;user-select:none}
+</style>
+</head>
+<body class="pin-locked">
+<div class="pin-gate" id="pinGate" aria-modal="true" role="dialog">
+  <div class="pin-panel" id="pinPanel">
+    <div class="pin-emblem"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1" fill="currentColor"/></svg></div>
+    <div class="pin-title" id="pinTitle">Admin Locked</div>
+    <div class="pin-subtitle" id="pinSubtitle">Enter your secure PIN to open the dashboard.</div>
+    <form id="pinForm" autocomplete="off">
+      <input class="pin-field" id="pinOldInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Current PIN" style="margin-bottom:10px" hidden />
+      <input class="pin-field" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Enter PIN" required />
+      <div class="pin-error" id="pinError" role="alert"></div>
+      <button class="pin-submit" id="pinSubmit" type="submit">Unlock Dashboard</button>
+    </form>
+    <button class="pin-cancel" id="pinCancel" type="button" onclick="cancelPinManager()" hidden>Cancel</button>
+  </div>
+</div>
+
+<div class="container">
+  <header class="sticky-toolbar">
+    <div class="search-box">
+      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="searchInput" type="text" placeholder="Search project name..." oninput="renderProjects()" />
+    </div>
+    <div class="proj-tabs" role="tablist">
+      <button type="button" class="proj-tab-btn active" id="tabCompleteBtn" onclick="switchProjectTab('complete')"><span>Complete Project</span><span class="proj-tab-count" id="completeCountBadge">0</span></button>
+      <button type="button" class="proj-tab-btn" id="tabDraftBtn" onclick="switchProjectTab('draft')"><span>Draft Project</span><span class="proj-tab-count" id="draftCountBadge">0</span></button>
+      <button type="button" class="proj-tab-btn multi-tab" id="tabMultiBtn" onclick="switchProjectTab('multi')"><span>Multi Project</span><span class="proj-tab-count" id="multiCountBadge">0</span></button>
+    </div>
+  </header>
+  <h1>
+    <span class="h1-left">
+      <span id="pageHeadingText">Complete Projects</span>
+      <button type="button" class="refresh-btn" id="refreshPageBtn" onclick="refreshHomepage()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+      <button type="button" class="pin-lock-btn" id="pinManagerBtn" onclick="openPinManager()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </span>
+    <span id="projCount">0 Projects</span>
+  </h1>
+  <div class="bulk-toolbar" id="bulkToolbar">
+    <label class="bulk-select"><input type="checkbox" id="selectAllProjects"><span>Select All</span></label>
+    <span class="bulk-selected-count" id="bulkSelectedCount">0 selected</span>
+    <button type="button" class="bulk-delete-btn" id="bulkDeleteBtn" disabled>Delete Selected</button>
+  </div>
+  <div class="project-list" id="projectList"></div>
+</div>
+
+<div class="ctx-menu" id="projCtxMenu"><button type="button" class="ctx-item" id="ctxDeleteBtn">Delete</button></div>
+
+<div class="modal-backdrop" id="deleteConfirmModal"><div class="modal-card confirm-card"><div class="confirm-title">Are you sure?</div><div class="confirm-sub" id="deleteConfirmText">This project will be permanently deleted.</div><div class="confirm-actions"><button type="button" class="confirm-btn yes" id="confirmDeleteYes">YES</button><button type="button" class="confirm-btn" id="confirmDeleteNo">NO</button></div></div></div>
+<div class="modal-backdrop" id="multiCreateModal"><div class="modal-card"><div class="modal-head"><h3>Create Multi Project</h3><button type="button" class="icon-btn" onclick="closeMultiCreateModal()">✕</button></div><form id="multiCreateForm" onsubmit="submitMultiCreate(event)"><div class="push-field"><label for="multiProjNameInput">Project Name</label><input id="multiProjNameInput" type="text" maxlength="80" required /></div><div class="push-field"><label for="multiPageCountInput">Number of Pages</label><input id="multiPageCountInput" type="number" min="2" max="50" value="3" required /></div><div class="confirm-actions"><button type="submit" class="confirm-btn multi">Next</button><button type="button" class="confirm-btn" onclick="closeMultiCreateModal()">Cancel</button></div></form></div></div>
+<div class="modal-backdrop" id="multiPagesModal"><div class="modal-card"><div class="modal-head"><h3 id="multiPagesModalTitle">Multi Project Pages</h3><button type="button" class="icon-btn" onclick="closeMultiPagesModal()">✕</button></div><div class="multi-pages-grid" id="multiPagesGrid"></div><div class="confirm-actions"><button type="button" class="confirm-btn" onclick="closeMultiPagesModal()">Close</button></div></div></div>
+<div class="modal-backdrop" id="customersModal"><div class="modal-card"><div class="modal-head"><h3 id="customersModalTitle">Customers</h3><button type="button" class="icon-btn" onclick="closeCustomersModal()">✕</button></div><div id="customerPageTabs" class="page-tabs-row" style="display:none"></div><div id="ordersContainer"></div></div></div>
+<div class="modal-backdrop" id="pushModal"><div class="modal-card"><div class="modal-head"><h3 id="pushModalTitle">Send Push Notification</h3><button type="button" class="icon-btn" onclick="closePushModal()">✕</button></div><form id="pushForm" onsubmit="submitPushNotification(event)"><div class="push-field"><label for="pushTitleInput">Notification Title</label><input id="pushTitleInput" type="text" maxlength="80" required /></div><div class="push-field"><label for="pushMessageInput">Message for Customer</label><textarea id="pushMessageInput" maxlength="260" required></textarea></div><div class="push-field"><label for="pushUrlInput">Target Link</label><input id="pushUrlInput" type="url" required /></div><div class="push-status" id="pushStatusText"></div><div class="confirm-actions"><button type="submit" class="confirm-btn primary" id="pushSubmitBtn">Send Push</button><button type="button" class="confirm-btn" onclick="closePushModal()">Cancel</button></div></form></div></div>
+
+<div class="fab-wrap" id="fabWrap">
+  <div class="fab-menu">
+    <button type="button" class="fab-label multi" onclick="openMultiCreateModal()">MULTI PROJECT</button>
+    <button type="button" class="fab-label" onclick="window.location.href='Web.Edit.html?new=1'">CREATE NEW PROJECT</button>
+  </div>
+  <button type="button" class="fab-btn" onclick="toggleFab()"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+</div>
+
+<script>
+const COPY_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const PENCIL_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+const CUST_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+const LOC_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.3-6-11a6 6 0 0 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+const TRASH_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>';
+const BELL_SVG='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+const MAP_REFRESH_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+const DELETED_PROJECTS_KEY='web_edit_deleted_projects_v1';
+const DRAFTS_INDEX_KEY='web_edit_drafts_index_v1';
+const PUSH_QUEUE_KEY='web_edit_push_queue_v1';
+const ONLINE_STALE_MS=90000;
+
+let activeTab='complete',activeCustomerPageIndex=0,pendingDeleteProject=null,pendingDeleteIsDraft=false,activeModalProject=null,activePushTarget=null;
+let remoteProjectsCache=[],remoteOrdersMap={},remoteAllOrders=[];
+const orderMediaCache=new Map();
+const openOrderIds=new Set();
+const lockedOrderLocations=new Map();
+const refreshingMapOrderIds=new Set();
+const projCtxMenu=document.getElementById('projCtxMenu');
+const orderChannel=(typeof BroadcastChannel!=='undefined')?new BroadcastChannel('web_edit_orders_channel'):null;
+
+function safeParse(raw,fallback){try{return raw?JSON.parse(raw):fallback;}catch(_){return fallback;}}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function parseJsonIfString(v){
+  if(typeof v!=='string')return v;
+  const t=v.trim();
+  if((t.startsWith('{')&&t.endsWith('}'))||(t.startsWith('[')&&t.endsWith(']'))){
+    try{return JSON.parse(t);}catch(_){return v;}
+  }
+  return v;
+}
+function normalizeOrderRow(o){
+  if(!o)return null;
+  const pid=String(o.projectId||o.project_id||'default');
+  const fieldsRaw=parseJsonIfString(o.fields??o.fields_json);
+  const permsRaw=parseJsonIfString(o.permissions??o.permissions_json);
+  const liveRaw=parseJsonIfString(o.live??o.live_json);
+  return{
+    ...o,
+    id:String(o.id),
+    projectId:pid,
+    projectName:o.projectName||o.project_name||'Project',
+    isMulti:Boolean(o.isMulti??o.is_multi),
+    pageCount:Number(o.pageCount??o.page_count)||1,
+    pagesData:Array.isArray(o.pagesData)?o.pagesData:(Array.isArray(o.pages_data)?o.pages_data:[]),
+    createdAt:o.createdAt||o.created_at||new Date().toISOString(),
+    fields:Array.isArray(fieldsRaw)?fieldsRaw:[],
+    permissions:(permsRaw&&typeof permsRaw==='object')?permsRaw:{},
+    live:(liveRaw&&typeof liveRaw==='object')?liveRaw:{},
+    customerPhotoUrl:o.customerPhotoUrl||o.customer_photo_url||'',
+    customerAudioUrl:o.customerAudioUrl||o.customer_audio_url||''
+  };
+}
+function isMultiProject(p){return Boolean(p&&(p.isMulti===true||Array.isArray(p.pages)&&p.pages.length>1));}
+function getMultiPageCount(p){if(Array.isArray(p?.pages)&&p.pages.length)return p.pages.length;return Number(p?.pageCount)||1;}
+function switchProjectTab(tab){
+  activeTab=(tab==='draft'||tab==='multi')?tab:'complete';
+  document.getElementById('tabCompleteBtn').classList.toggle('active',activeTab==='complete');
+  document.getElementById('tabDraftBtn').classList.toggle('active',activeTab==='draft');
+  document.getElementById('tabMultiBtn').classList.toggle('active',activeTab==='multi');
+  document.getElementById('pageHeadingText').textContent=activeTab==='draft'?'Draft Projects':(activeTab==='multi'?'Multi Projects':'Complete Projects');
+  renderProjects();
+}
+function openMultiCreateModal(){document.getElementById('fabWrap').classList.remove('open');document.getElementById('multiProjNameInput').value='';document.getElementById('multiPageCountInput').value='3';document.getElementById('multiCreateModal').classList.add('show');}
+function closeMultiCreateModal(){document.getElementById('multiCreateModal').classList.remove('show');}
+function submitMultiCreate(e){
+  e.preventDefault();
+  const name=(document.getElementById('multiProjNameInput').value||'').trim()||'Untitled Multi Project';
+  const count=Math.max(2,Math.min(50,Math.floor(Number(document.getElementById('multiPageCountInput').value)||3)));
+  const newId='mproj_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,5);
+  closeMultiCreateModal();
+  window.location.href=`Web.Edit.html?multi=1&pages=${count}&name=${encodeURIComponent(name)}&id=${encodeURIComponent(newId)}`;
+}
+function openMultiPagesModal(project){
+  const count=getMultiPageCount(project);
+  document.getElementById('multiPagesModalTitle').textContent=`${project.name||'Multi Project'} (${count} Pages)`;
+  const grid=document.getElementById('multiPagesGrid');grid.innerHTML='';
+  for(let i=0;i<count;i++){
+    const pgData=Array.isArray(project.pages)?project.pages[i]:null;
+    const row=document.createElement('div');row.className='multi-page-item';
+    row.innerHTML=`<div class="multi-page-item-left"><div class="multi-page-num-badge">${i+1}</div><div class="multi-page-info"><div class="multi-page-title">Page ${i+1}${i===count-1?' (Final Page)':''}</div><div class="multi-page-sub">${(pgData?.items?.length||0)} layers</div></div></div><button type="button" class="icon-btn">${PENCIL_SVG}</button>`;
+    row.querySelector('button').onclick=()=>{closeMultiPagesModal();window.location.href=`Web.Edit.html?load=${encodeURIComponent(project.id)}&page=${i+1}`;};
+    grid.append(row);
+  }
+  document.getElementById('multiPagesModal').classList.add('show');
+}
+function closeMultiPagesModal(){document.getElementById('multiPagesModal').classList.remove('show');}
+function getDeletedProjectIds(){const arr=safeParse(localStorage.getItem(DELETED_PROJECTS_KEY),[]);return new Set(Array.isArray(arr)?arr.map(String):[]);}
+function markProjectDeletedPermanent(id){const set=getDeletedProjectIds();set.add(String(id));try{localStorage.setItem(DELETED_PROJECTS_KEY,JSON.stringify(Array.from(set)));}catch(_){}}
+function hideProjCtxMenu(){projCtxMenu.classList.remove('show')}
+document.addEventListener('pointerdown',e=>{if(!projCtxMenu.contains(e.target))hideProjCtxMenu()});
+document.getElementById('ctxDeleteBtn').onclick=()=>{
+  if(!pendingDeleteProject)return;hideProjCtxMenu();
+  document.getElementById('deleteConfirmText').textContent=`Permanently delete "${pendingDeleteProject.name||'Untitled'}"?`;
+  document.getElementById('deleteConfirmModal').classList.add('show');
+};
+document.getElementById('confirmDeleteNo').onclick=()=>{pendingDeleteProject=null;pendingDeleteIsDraft=false;document.getElementById('deleteConfirmModal').classList.remove('show');};
+document.getElementById('confirmDeleteYes').onclick=async()=>{
+  if(!pendingDeleteProject)return;
+  const id=String(pendingDeleteProject.id),wasDraft=pendingDeleteIsDraft;
+  pendingDeleteProject=null;pendingDeleteIsDraft=false;document.getElementById('deleteConfirmModal').classList.remove('show');
+  if(wasDraft){
+    try{
+      const drafts=safeParse(localStorage.getItem(DRAFTS_INDEX_KEY),[]).filter(x=>String(x.id)!==id);
+      localStorage.setItem(DRAFTS_INDEX_KEY,JSON.stringify(drafts));
+      localStorage.removeItem('draft_'+id);
+      const s=safeParse(localStorage.getItem('web_edit_draft_v1'),null);
+      if(s&&String(s.id)===id)localStorage.removeItem('web_edit_draft_v1');
+    }catch(_){}
+    renderProjects();return;
+  }
+  markProjectDeletedPermanent(id);
+  remoteProjectsCache=remoteProjectsCache.filter(p=>String(p.id)!==id);
+  delete remoteOrdersMap[id];
+  try{
+    const idx=safeParse(localStorage.getItem('web_edit_projects_index'),[]).filter(x=>String(x.id)!==id);
+    localStorage.setItem('web_edit_projects_index',JSON.stringify(idx));
+    localStorage.removeItem(id);localStorage.removeItem('live_loc_'+id);
+  }catch(_){}
+  renderProjects();
+  if(window.KAIZEN_DB?.deleteProject){try{await window.KAIZEN_DB.deleteProject(id);}catch(_){}}
+};
+async function refreshHomepage(){
+  const btn=document.getElementById('refreshPageBtn');if(btn)btn.classList.add('spinning');
+  renderProjects();
+  try{await fetchRemoteProjectsAndOrders({preserveLockedLocations:true});}
+  finally{setTimeout(()=>btn?.classList.remove('spinning'),350);}
+}
+function toggleFab(){document.getElementById('fabWrap').classList.toggle('open')}
+function getLocalProjects(){
+  const deleted=getDeletedProjectIds();
+  return safeParse(localStorage.getItem('web_edit_projects_index'),[]).filter(m=>m&&!deleted.has(String(m.id))).map(m=>{
+    const full=safeParse(localStorage.getItem(m.id),null);return full?{...m,...full}:m;
+  });
+}
+function getProjects(){
+  const deleted=getDeletedProjectIds(),map=new Map();
+  getLocalProjects().forEach(p=>{if(!deleted.has(String(p.id)))map.set(String(p.id),p);});
+  remoteProjectsCache.forEach(p=>{if(!deleted.has(String(p.id)))map.set(String(p.id),{...(map.get(String(p.id))||{}),...p});});
+  return Array.from(map.values()).sort((a,b)=>new Date(b.savedAt||0)-new Date(a.savedAt||0));
+}
+function getDraftProjects(){
+  const completed=getProjects();
+  const completedMap=new Map(completed.map(p=>[String(p.id),p]));
+  const map=new Map();
+  const idx=safeParse(localStorage.getItem(DRAFTS_INDEX_KEY),[]);
+  if(Array.isArray(idx)){
+    idx.forEach(m=>{
+      if(!m||!m.id)return;
+      const full=safeParse(localStorage.getItem('draft_'+m.id),null);
+      map.set(String(m.id),full?{...m,...full,_isDraft:true}:{...m,_isDraft:true});
+    });
+  }
+  const single=safeParse(localStorage.getItem('web_edit_draft_v1'),null);
+  if(single&&single.id&&!map.has(String(single.id)))map.set(String(single.id),{...single,_isDraft:true});
+  return Array.from(map.values())
+    .filter(d=>{
+      const comp=completedMap.get(String(d.id));
+      if(!comp)return true;
+      return new Date(d.savedAt||0) > new Date(comp.savedAt||0);
+    })
+    .sort((a,b)=>new Date(b.savedAt||0)-new Date(a.savedAt||0));
+}
+function getOrdersForProject(project){
+  const projectId=String(typeof project==='string'?project:project.id);
+  const byProject=(Array.isArray(remoteOrdersMap[projectId])?remoteOrdersMap[projectId]:[]).map(normalizeOrderRow).filter(Boolean);
+  const local=safeParse(localStorage.getItem('web_edit_orders_v1'),[]).map(normalizeOrderRow).filter(o=>o&&String(o.projectId||'default')===projectId);
+  const merged=new Map();
+  local.forEach(o=>merged.set(String(o.id),o));
+  byProject.forEach(o=>merged.set(String(o.id),{...(merged.get(String(o.id))||{}),...o}));
+  return Array.from(merged.values()).sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+}
+function buildProjectUrl(p,orderId){
+  const base=p?.shareUrl||(window.location.href.replace(/Homepage(?:_2|_3)?\.html.*$/i,'')+'Web.Edit.html?load='+encodeURIComponent(p.id)+'&view=1');
+  if(!orderId)return base;
+  return `${base}${base.includes('?')?'&':'?'}order=${encodeURIComponent(orderId)}&refreshLoc=1`;
+}
+function copyProjectLink(url){if(navigator.clipboard)navigator.clipboard.writeText(url).catch(()=>{});alert('Link copied!');}
+function attachProjectLongPress(card,project,isDraft=false){
+  let t=null,sx=0,sy=0;
+  const show=(x,y)=>{pendingDeleteProject=project;pendingDeleteIsDraft=!!isDraft;projCtxMenu.style.left=Math.min(window.innerWidth-165,Math.max(8,x))+'px';projCtxMenu.style.top=Math.min(window.innerHeight-70,Math.max(8,y))+'px';projCtxMenu.classList.add('show');};
+  card.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;sx=e.clientX;sy=e.clientY;t=setTimeout(()=>show(sx,sy),500);});
+  card.addEventListener('pointermove',e=>{if(t&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)){clearTimeout(t);t=null;}});
+  const clr=()=>{if(t){clearTimeout(t);t=null;}};
+  card.addEventListener('pointerup',clr);card.addEventListener('pointercancel',clr);
+  card.addEventListener('contextmenu',e=>{e.preventDefault();show(e.clientX,e.clientY);});
+}
+const selectedProjectIds=new Set();
+function visibleProjectsForActiveTab(){
+  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  const all=getProjects();
+  const source=activeTab==='draft'?getDraftProjects():(activeTab==='multi'?all.filter(isMultiProject):all.filter(p=>!isMultiProject(p)));
+  return source.filter(p=>(p.name||'').toLowerCase().includes(q));
+}
+function syncBulkToolbar(){
+  const visible=visibleProjectsForActiveTab();
+  const selected=visible.filter(p=>selectedProjectIds.has(String(p.id))).length;
+  const master=document.getElementById('selectAllProjects');
+  const count=document.getElementById('bulkSelectedCount');
+  const btn=document.getElementById('bulkDeleteBtn');
+  if(master){master.checked=visible.length>0&&selected===visible.length;master.indeterminate=selected>0&&selected<visible.length;}
+  if(count)count.textContent=selected+' selected';
+  if(btn)btn.disabled=selected===0;
+}
+function makeProjectSelect(project){
+  const input=document.createElement('input');input.type='checkbox';input.className='project-select';
+  input.checked=selectedProjectIds.has(String(project.id));input.setAttribute('aria-label','Select '+(project.name||'project'));
+  input.addEventListener('click',e=>e.stopPropagation());
+  input.addEventListener('change',()=>{if(input.checked)selectedProjectIds.add(String(project.id));else selectedProjectIds.delete(String(project.id));syncBulkToolbar();});
+  return input;
+}
+async function bulkDeleteSelected(){
+  const items=visibleProjectsForActiveTab().filter(p=>selectedProjectIds.has(String(p.id)));
+  if(!items.length)return;
+  const label=activeTab==='draft'?'drafts':'projects';
+  if(!confirm('Permanently delete '+items.length+' selected '+label+'? This cannot be undone.'))return;
+  const isDraft=activeTab==='draft',failed=[];
+  for(const p of items){
+    const id=String(p.id);
+    try{
+      if(isDraft){
+        const drafts=safeParse(localStorage.getItem(DRAFTS_INDEX_KEY),[]).filter(x=>String(x.id)!==id);
+        localStorage.setItem(DRAFTS_INDEX_KEY,JSON.stringify(drafts));
+        localStorage.removeItem('draft_'+id);
+        const one=safeParse(localStorage.getItem('web_edit_draft_v1'),null);
+        if(one&&String(one.id)===id)localStorage.removeItem('web_edit_draft_v1');
+      }else{
+        markProjectDeletedPermanent(id);
+        remoteProjectsCache=remoteProjectsCache.filter(x=>String(x.id)!==id);
+        delete remoteOrdersMap[id];
+        const idx=safeParse(localStorage.getItem('web_edit_projects_index'),[]).filter(x=>String(x.id)!==id);
+        localStorage.setItem('web_edit_projects_index',JSON.stringify(idx));
+        localStorage.removeItem(id);localStorage.removeItem('live_loc_'+id);
+        if(window.KAIZEN_DB?.deleteProject)await window.KAIZEN_DB.deleteProject(id);
+      }
+      selectedProjectIds.delete(id);
+    }catch(err){failed.push((p.name||id)+': '+(err.message||'delete failed'));}
+  }
+  renderProjects();
+  if(!isDraft)await fetchRemoteProjectsAndOrders({preserveLockedLocations:true});
+  if(failed.length)alert('Some items could not be deleted:\n'+failed.join('\n'));
+}
+document.getElementById('selectAllProjects').addEventListener('change',e=>{
+  visibleProjectsForActiveTab().forEach(p=>{if(e.target.checked)selectedProjectIds.add(String(p.id));else selectedProjectIds.delete(String(p.id));});
+  renderProjects();
+});
+document.getElementById('bulkDeleteBtn').addEventListener('click',bulkDeleteSelected);
+function renderProjects(){
+  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  const list=document.getElementById('projectList');
+  const allSaved=getProjects();
+  const allSingle=allSaved.filter(p=>!isMultiProject(p));
+  const allMulti=allSaved.filter(p=>isMultiProject(p));
+  const allDrafts=getDraftProjects();
+  document.getElementById('completeCountBadge').textContent=allSingle.length;
+  document.getElementById('draftCountBadge').textContent=allDrafts.length;
+  document.getElementById('multiCountBadge').textContent=allMulti.length;
+  list.innerHTML='';
+  if(activeTab==='draft'){
+    const drafts=allDrafts.filter(p=>(p.name||'').toLowerCase().includes(q));
+    document.getElementById('projCount').textContent=drafts.length+' Drafts';
+    if(!drafts.length){list.innerHTML='<div class="empty">No auto-saved draft projects yet.</div>';syncBulkToolbar();return;}
+    drafts.forEach((p,idx)=>{
+      const isM=isMultiProject(p),pCount=getMultiPageCount(p);
+      const card=document.createElement('div');card.className='project-card'+(isM?' is-multi':'');card.style.animationDelay=(idx*45)+'ms';
+      const thumb=document.createElement('div');thumb.className='proj-thumb';
+      const src=p.thumb||p.bg?.imgData||(isM&&p.pages?.[0]?.bg?.imgData)||'';
+      if(src){const img=document.createElement('img');img.src=src;thumb.append(img);}else thumb.textContent='DRAFT';
+      const mid=document.createElement('div');mid.className='proj-mid';
+      mid.innerHTML=`<div class="proj-title">${escapeHtml(p.name||'Untitled Draft')}</div><div class="proj-meta">${escapeHtml(new Date(p.savedAt||Date.now()).toLocaleString())}</div><div class="badges-row"><span class="draft-pill">Auto-Saved Draft</span>${isM?`<span class="multi-pill">MULTI • ${pCount}P</span>`:''}</div>`;
+      const acts=document.createElement('div');acts.className='proj-actions';
+      const editBtn=document.createElement('button');editBtn.className='icon-btn';editBtn.innerHTML=PENCIL_SVG;
+      editBtn.onclick=()=>window.location.href='Web.Edit.html?draft='+encodeURIComponent(p.id);
+      const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='icon-btn dan';delBtn.title='Delete draft';delBtn.innerHTML=TRASH_SVG;
+      delBtn.onclick=()=>{pendingDeleteProject=p;pendingDeleteIsDraft=true;document.getElementById('deleteConfirmText').textContent=`Delete draft "${p.name||'Untitled'}"?`;document.getElementById('deleteConfirmModal').classList.add('show');};
+      acts.append(editBtn,delBtn);attachProjectLongPress(card,p,true);card.append(makeProjectSelect(p),thumb,mid,acts);list.append(card);
+    });
+    syncBulkToolbar();return;
+  }
+  const source=(activeTab==='multi')?allMulti:allSingle;
+  const projects=source.filter(p=>(p.name||'').toLowerCase().includes(q));
+  document.getElementById('projCount').textContent=projects.length+' Projects';
+  if(!projects.length){list.innerHTML='<div class="empty">No saved projects yet. Tap + to create one.</div>';syncBulkToolbar();return;}
+  projects.forEach((p,idx)=>{
+    const isM=isMultiProject(p),pCount=getMultiPageCount(p),orders=getOrdersForProject(p),url=buildProjectUrl(p);
+    const card=document.createElement('div');card.className='project-card'+(isM?' is-multi':'');card.style.animationDelay=(idx*45)+'ms';
+    const thumb=document.createElement('div');thumb.className='proj-thumb';
+    const src=p.thumb||p.bg?.imgData||(isM&&p.pages?.[0]?.bg?.imgData)||'';
+    if(src){const img=document.createElement('img');img.src=src;thumb.append(img);}else thumb.textContent='NO IMG';
+    if(isM){const b=document.createElement('span');b.className='thumb-page-badge';b.textContent=pCount+'P';thumb.append(b);}
+    const mid=document.createElement('div');mid.className='proj-mid';
+    mid.innerHTML=`<div class="proj-title">${escapeHtml(p.name||'Untitled')}</div><div class="proj-meta">${escapeHtml(new Date(p.savedAt||Date.now()).toLocaleString())}</div><div class="proj-link-row"><span class="proj-link-txt">${escapeHtml(url)}</span><button class="icon-btn" onclick="copyProjectLink('${url.replace(/'/g,"\\'")}')">${COPY_SVG}</button></div><div class="badges-row"><span class="order-pill">Orders: ${orders.length}</span>${isM?`<span class="multi-pill">Pages: ${pCount}</span>`:''}</div>`;
+    const acts=document.createElement('div');acts.className='proj-actions';
+    const editBtn=document.createElement('button');editBtn.className='icon-btn';editBtn.innerHTML=PENCIL_SVG;
+    editBtn.onclick=()=>isM?openMultiPagesModal(p):(window.location.href='Web.Edit.html?load='+encodeURIComponent(p.id));
+    const custBtn=document.createElement('button');custBtn.className='icon-btn';custBtn.innerHTML=CUST_SVG;
+    custBtn.onclick=()=>openCustomersModal(p);
+    const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='icon-btn dan';delBtn.title='Delete project';delBtn.innerHTML=TRASH_SVG;
+    delBtn.onclick=()=>{pendingDeleteProject=p;pendingDeleteIsDraft=false;document.getElementById('deleteConfirmText').textContent=`Permanently delete "${p.name||'Untitled'}"?`;document.getElementById('deleteConfirmModal').classList.add('show');};
+    acts.append(editBtn,custBtn,delBtn);attachProjectLongPress(card,p,false);card.append(makeProjectSelect(p),thumb,mid,acts);list.append(card);
+  });
+  syncBulkToolbar();
+}
+function hasValidCoords(live){return Boolean(live&&typeof live.lat==='number'&&typeof live.lng==='number'&&Number.isFinite(live.lat)&&Number.isFinite(live.lng));}
+function isLiveOnline(live){return Boolean(live&&live.online===true&&hasValidCoords(live)&&(Date.now()-(Number(live.updatedAt)||0))<=ONLINE_STALE_MS);}
+function pickEffectiveLive(pLive,oLive){
+  const pTs=Number(pLive?.updatedAt)||0,oTs=Number(oLive?.updatedAt)||0,newest=pTs>=oTs?pLive:oLive;
+  const lat=hasValidCoords(newest)?newest.lat:(hasValidCoords(pLive)?pLive.lat:(hasValidCoords(oLive)?oLive.lat:null));
+  const lng=hasValidCoords(newest)?newest.lng:(hasValidCoords(pLive)?pLive.lng:(hasValidCoords(oLive)?oLive.lng:null));
+  return{online:newest?isLiveOnline(newest):false,lat,lng,updatedAt:Math.max(pTs,oTs)};
+}
+function openCustomersModal(project){
+  activeModalProject=project;
+  activeCustomerPageIndex=0;
+  document.getElementById('customersModalTitle').textContent=(project.name||'Project')+' — Customers';
+  renderOrdersList({preserveLockedLocations:true});
+  document.getElementById('customersModal').classList.add('show');
+  hydrateOrdersMedia(project);
+}
+function closeCustomersModal(){activeModalProject=null;document.getElementById('customersModal').classList.remove('show');}
+
+function orderMediaUrl(value){
+  if(!value)return '';
+  if(typeof value==='string'){
+    const s=value.trim();
+    if(!s)return '';
+    if(s.startsWith('http://')||s.startsWith('https://')||s.startsWith('data:')||s.startsWith('blob:')||s.startsWith('/'))return s;
+    const parsed=parseJsonIfString(s);
+    if(parsed!==s)return orderMediaUrl(parsed);
+    return '';
+  }
+  if(typeof value==='object'){
+    return orderMediaUrl(value.url||value.publicUrl||value.public_url||value.src||value.data||value.downloadUrl||value.download_url||'');
+  }
+  return '';
+}
+function collectMediaFromObjects(roots){
+  const photoUrls=new Set(),audioUrls=new Set();
+  const photoKeys=['customerPhotoUrl','customer_photo_url','photo_url','photoUrl','image_url','imageUrl','customer_photo','customerPhoto','photo','image','image_data','avatar','selfie','camera_photo','cameraPhoto'];
+  const audioKeys=['customerAudioUrl','customer_audio_url','audio_url','audioUrl','audio_clip','audioClip','voice_url','voiceUrl','recording_url','recording','audio','voice','mic_audio','micAudio'];
+  const photoListKeys=['photos','images','photo_urls','photoUrls','image_urls','imageUrls','captured_photos','capturedPhotos'];
+  const audioListKeys=['audios','audio_clips','audioClips','recordings','voices','audio_urls','audioUrls'];
+  const containerKeys=['media','attachments','files','uploads','captures','data','payload','customerData','customer_data','submission','order_media','meta'];
+
+  const visit=(obj,depth=0)=>{
+    if(!obj||typeof obj!=='object'||depth>4)return;
+    if(Array.isArray(obj)){
+      obj.forEach(item=>{
+        if(item&&typeof item==='object'&&item.url){
+          const kind=String(item.kind||'').toLowerCase();
+          if(kind==='photo'||kind==='image')photoUrls.add(orderMediaUrl(item.url));
+          else if(kind==='audio'||kind==='voice')audioUrls.add(orderMediaUrl(item.url));
+          else visit(item,depth+1);
+        }else{
+          visit(item,depth+1);
+        }
+      });
+      return;
+    }
+    for(const k of photoKeys){
+      const u=orderMediaUrl(obj[k]);
+      if(u&&(u.startsWith('data:image')||!u.startsWith('data:')))photoUrls.add(u);
+    }
+    for(const k of audioKeys){
+      const u=orderMediaUrl(obj[k]);
+      if(u&&(u.startsWith('data:audio')||!u.startsWith('data:')))audioUrls.add(u);
+    }
+    for(const k of photoListKeys){
+      const list=parseJsonIfString(obj[k]);
+      if(Array.isArray(list))list.forEach(item=>{const u=orderMediaUrl(item);if(u)photoUrls.add(u);});
+    }
+    for(const k of audioListKeys){
+      const list=parseJsonIfString(obj[k]);
+      if(Array.isArray(list))list.forEach(item=>{const u=orderMediaUrl(item);if(u)audioUrls.add(u);});
+    }
+    for(const k of containerKeys){
+      const sub=parseJsonIfString(obj[k]);
+      if(sub&&typeof sub==='object')visit(sub,depth+1);
+    }
+  };
+
+  roots.forEach(r=>visit(parseJsonIfString(r),0));
+  return {photos:Array.from(photoUrls).filter(Boolean),audios:Array.from(audioUrls).filter(Boolean)};
+}
+function renderOrderMedia(o){
+  const cached=orderMediaCache.get(String(o.id));
+  const fields=Array.isArray(o.fields)?o.fields:[];
+  const roots=[o,cached,...fields].filter(Boolean);
+  const {photos,audios}=collectMediaFromObjects(roots);
+  let html='';
+  if(photos.length){
+    html+=`<div class="order-media-box"><div class="order-media-title">Customer Photo${photos.length>1?'s':''}</div>`+
+      photos.map((u,i)=>`<img class="order-media-img" src="${escapeHtml(u)}" alt="Customer photo ${i+1}" loading="lazy"><a class="order-media-link" href="${escapeHtml(u)}" target="_blank" rel="noopener">Open photo ${photos.length>1?i+1:''}</a>`).join('')+
+      `</div>`;
+  }
+  if(audios.length){
+    html+=`<div class="order-media-box"><div class="order-media-title">Audio Clip${audios.length>1?'s':''}</div>`+
+      audios.map((u,i)=>`<audio class="order-media-audio" controls preload="metadata" src="${escapeHtml(u)}"></audio><a class="order-media-link" href="${escapeHtml(u)}" target="_blank" rel="noopener">Open audio ${audios.length>1?i+1:''}</a>`).join('')+
+      `</div>`;
+  }
+  return html;
+}
+async function hydrateOrdersMedia(project){
+  const db=window.KAIZEN_DB;
+  if(!db||typeof db.getOrderMedia!=='function')return;
+  const orders=getOrdersForProject(project);
+  let updated=false;
+  for(const o of orders){
+    const oid=String(o.id);
+    if(orderMediaCache.has(oid))continue;
+    try{
+      const files=await db.getOrderMedia(oid);
+      if(Array.isArray(files)&&files.length){
+        orderMediaCache.set(oid,files);
+        updated=true;
+      }
+    }catch(_){}
+  }
+  if(updated&&activeModalProject&&String(activeModalProject.id)===String(project.id)){
+    renderOrdersList({preserveLockedLocations:true});
+  }
+}
+function renderOrderPermissions(o){
+  const raw=parseJsonIfString(o.permissions??o.permission??o.permission_status??o.data?.permissions??o.payload?.permissions);
+  if(!raw||typeof raw!=='object')return '';
+  const entries=Array.isArray(raw)?raw.map((v,i)=>[v.name||v.permission||('Permission '+(i+1)),v.allowed??v.granted??v.status]):Object.entries(raw);
+  if(!entries.length)return '';
+  const pills=entries.map(([name,value])=>{
+    const v=typeof value==='object'&&value!==null?(value.allowed??value.granted??value.status??value.value):value;
+    const yes=v===true||['allowed','granted','yes','true'].includes(String(v).toLowerCase());
+    const no=v===false||['denied','blocked','no','false'].includes(String(v).toLowerCase());
+    return `<span class="order-perm-pill ${yes?'allowed':no?'denied':''}">${escapeHtml(name)}: ${yes?'Allowed':no?'Denied':escapeHtml(String(v??'Unknown'))}</span>`;
+  }).join('');
+  return `<div class="order-perm-box"><div class="order-media-title">Customer Permissions</div><div class="order-perm-grid">${pills}</div></div>`;
+}
+function extractLiveFromOrder(o,projectLive){
+  const candidates=[o.live,o.location,o.live_location,o.liveLocation,o.data?.location,o.payload?.location,o.coordinates,o.coords,projectLive].map(parseJsonIfString).filter(Boolean);
+  for(const item of candidates){
+    const lat=Number(item.lat??item.latitude??item.coords?.latitude??item.coordinates?.lat);
+    const lng=Number(item.lng??item.lon??item.longitude??item.coords?.longitude??item.coordinates?.lng);
+    if(Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180){
+      return{...item,lat,lng,online:item.online??item.isOnline??item.is_online??false,updatedAt:Number(item.updatedAt??item.updated_at??item.timestamp??0)||0};
+    }
+  }
+  return null;
+}
+function getOrderDisplayedLocation(o,projectLive,{forceLatest=false}={}){
+  const oid=String(o.id);
+  const storedLive=extractLiveFromOrder(o,projectLive);
+  const latest=storedLive?{...storedLive,online:isLiveOnline(storedLive)}:pickEffectiveLive(projectLive,o.live);
+  if(forceLatest||!lockedOrderLocations.has(oid)){
+    if(hasValidCoords(latest)){
+      lockedOrderLocations.set(oid,{...latest,fetchedAt:Date.now()});
+    }
+  }
+  return lockedOrderLocations.get(oid)||latest;
+}
+async function refreshSingleOrderLocation(project,order,btnEl){
+  const oid=String(order.id);
+  if(refreshingMapOrderIds.has(oid))return;
+  refreshingMapOrderIds.add(oid);
+  if(btnEl)btnEl.classList.add('spinning');
+  try{
+    if(window.KAIZEN_DB?.getAllOrders){
+      const all=await window.KAIZEN_DB.getAllOrders();
+      const found=(all||[]).map(normalizeOrderRow).find(x=>x&&String(x.id)===oid);
+      if(found){
+        const pid=String(project.id);
+        const arr=Array.isArray(remoteOrdersMap[pid])?remoteOrdersMap[pid]:[];
+        const idx=arr.findIndex(x=>String(x.id)===oid);
+        if(idx>=0)arr[idx]={...arr[idx],...found};
+      }
+    }
+    const projLive=safeParse(localStorage.getItem('live_loc_'+project.id),null);
+    const updatedOrder=(remoteOrdersMap[String(project.id)]||[]).find(x=>String(x.id)===oid)||order;
+    getOrderDisplayedLocation(updatedOrder,projLive,{forceLatest:true});
+    renderOrdersList({preserveLockedLocations:true});
+  }catch(_){}
+  finally{
+    refreshingMapOrderIds.delete(oid);
+    if(btnEl)btnEl.classList.remove('spinning');
+  }
+}
+function renderOrdersList({preserveLockedLocations=true}={}){
+  if(!activeModalProject)return;
+  const project=activeModalProject,orders=getOrdersForProject(project),box=document.getElementById('ordersContainer');
+  box.innerHTML='';
+  if(!orders.length){box.innerHTML='<div class="empty">No customer orders yet.</div>';return;}
+  const projLive=safeParse(localStorage.getItem('live_loc_'+project.id),null);
+  orders.forEach(o=>{
+    const oid=String(o.id),card=document.createElement('div');card.className='order-card'+(openOrderIds.has(oid)?' open':'');
+    const eff=getOrderDisplayedLocation(o,projLive,{forceLatest:!preserveLockedLocations});
+    const coordsOk=hasValidCoords(eff);
+    const fieldsHtml=(o.fields||[]).map(f=>`<div class="field-row"><span>${escapeHtml(f.layerName||f.name||'Field')}</span><strong>${escapeHtml(f.text??f.value??'-')}</strong></div>`).join('');
+    const mediaHtml=renderOrderMedia(o),permissionsHtml=renderOrderPermissions(o);
+    const syncedText=eff?.fetchedAt?`Manual sync: ${new Date(eff.fetchedAt).toLocaleTimeString()}`:'Manual refresh only';
+    const mapHtml=coordsOk
+      ?`<div class="live-map-box">
+          <button type="button" class="map-refresh-btn" title="Refresh location now" data-map-refresh>${MAP_REFRESH_SVG}</button>
+          <iframe class="live-map-frame" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${eff.lat},${eff.lng}&z=15&output=embed"></iframe>
+          <div class="live-map-meta">
+            <span>${escapeHtml(syncedText)}</span>
+            <a class="order-media-link" style="margin:0" href="https://www.google.com/maps?q=${eff.lat},${eff.lng}" target="_blank" rel="noopener">Open in Google Maps</a>
+          </div>
+        </div>`
+      :'<div class="proj-meta">Location coordinates are not present in this order data.</div>';
+    card.innerHTML=`<div style="display:flex;justify-content:space-between"><strong>${escapeHtml(o.id)}</strong><span class="proj-meta">${escapeHtml(new Date(o.createdAt).toLocaleString())}</span></div><div class="order-details">${fieldsHtml||'<div class="proj-meta">No text fields</div>'}${mediaHtml}${permissionsHtml}<div class="status-row"><span class="status-badge ${eff?.online?'online':'offline'}"><span class="dot"></span>${eff?.online?'Online':'Offline'}</span><div style="display:flex;gap:6px"><button type="button" class="icon-btn" title="Refresh location" data-loc-refresh>${MAP_REFRESH_SVG}</button><button type="button" class="icon-btn" data-push-btn>${BELL_SVG}</button><a class="icon-btn" href="${coordsOk?`https://www.google.com/maps?q=${eff.lat},${eff.lng}&t=k`:'https://www.google.com/maps'}" target="_blank" rel="noopener">${LOC_SVG}</a></div></div>${mapHtml}</div>`;
+    card.onclick=()=>{card.classList.toggle('open');if(card.classList.contains('open'))openOrderIds.add(oid);else openOrderIds.delete(oid);};
+    card.querySelector('[data-push-btn]').onclick=e=>{e.stopPropagation();openPushModal(project,o);};
+    const refreshHandler=e=>{e.stopPropagation();refreshSingleOrderLocation(project,o,e.currentTarget);};
+    card.querySelector('[data-loc-refresh]').onclick=refreshHandler;
+    const mapRefreshBtn=card.querySelector('[data-map-refresh]');
+    if(mapRefreshBtn)mapRefreshBtn.onclick=refreshHandler;
+    card.querySelectorAll('a,button,audio,iframe').forEach(el=>el.addEventListener('click',e=>e.stopPropagation()));
+    box.append(card);
+  });
+}
+function openPushModal(project,order){
+  activePushTarget={project,order};
+  document.getElementById('pushModalTitle').textContent=`Push → ${order.id}`;
+  document.getElementById('pushTitleInput').value=`${project.name||'Project'}: Location Check`;
+  document.getElementById('pushMessageInput').value='Tap to open and refresh your live location.';
+  document.getElementById('pushUrlInput').value=buildProjectUrl(project,order.id);
+  document.getElementById('pushStatusText').textContent='';
+  document.getElementById('pushModal').classList.add('show');
+}
+function closePushModal(){activePushTarget=null;document.getElementById('pushModal').classList.remove('show');}
+async function submitPushNotification(e){
+  e.preventDefault();if(!activePushTarget)return;
+  const payload={projectId:String(activePushTarget.project.id),projectName:activePushTarget.project.name||'',orderId:String(activePushTarget.order.id),title:document.getElementById('pushTitleInput').value.trim(),body:document.getElementById('pushMessageInput').value.trim(),url:document.getElementById('pushUrlInput').value.trim(),createdAt:Date.now()};
+  const q=safeParse(localStorage.getItem(PUSH_QUEUE_KEY),[]);q.unshift(payload);localStorage.setItem(PUSH_QUEUE_KEY,JSON.stringify(q.slice(0,200)));
+  try{if(window.KAIZEN_DB?.sendPushNotification)await window.KAIZEN_DB.sendPushNotification(payload);}catch(_){}
+  document.getElementById('pushStatusText').textContent='Push queued!';
+  setTimeout(closePushModal,900);
+}
+async function fetchRemoteProjectsAndOrders({preserveLockedLocations=true}={}){
+  if(!window.KAIZEN_DB)return;
+  try{
+    const deleted=getDeletedProjectIds();
+    const [projects,allOrders]=await Promise.all([window.KAIZEN_DB.getProjects(),window.KAIZEN_DB.getAllOrders()]);
+    remoteProjectsCache=(projects||[]).filter(p=>p&&!deleted.has(String(p.id)));
+    remoteAllOrders=(allOrders||[]).map(normalizeOrderRow).filter(o=>o&&!deleted.has(String(o.projectId||'default')));
+    const grouped={};remoteAllOrders.forEach(o=>{const pid=String(o.projectId||'default');(grouped[pid]=grouped[pid]||[]).push(o);});
+    remoteOrdersMap=grouped;
+    renderProjects();
+    if(activeModalProject){
+      renderOrdersList({preserveLockedLocations});
+      hydrateOrdersMedia(activeModalProject);
+    }
+  }catch(_){}
+}
+window.addEventListener('storage',e=>{
+  if(e.key==='web_edit_projects_index'||e.key==='web_edit_orders_v1'||e.key===DELETED_PROJECTS_KEY||e.key===DRAFTS_INDEX_KEY||e.key==='web_edit_draft_v1'||e.key?.startsWith('draft_')){
+    renderProjects();
+    if(activeModalProject)renderOrdersList({preserveLockedLocations:true});
+  }
+});
+if(orderChannel){
+  orderChannel.onmessage=()=>{
+    renderProjects();
+    if(activeModalProject)renderOrdersList({preserveLockedLocations:true});
+  };
+}
+
+let pinMode='unlock',pinBusy=false;
+const pinGate=document.getElementById('pinGate'),pinPanel=document.getElementById('pinPanel'),pinForm=document.getElementById('pinForm'),pinInput=document.getElementById('pinInput'),pinOldInput=document.getElementById('pinOldInput'),pinError=document.getElementById('pinError'),pinSubmit=document.getElementById('pinSubmit'),pinCancel=document.getElementById('pinCancel');
+function showPinGate(mode){
+  pinMode=mode;pinInput.value='';pinOldInput.value='';pinError.textContent='';pinGate.classList.remove('hidden');document.body.classList.add('pin-locked');
+  if(mode==='change'){pinCancel.hidden=false;pinOldInput.hidden=false;pinSubmit.textContent='Save New PIN';}
+  else{pinCancel.hidden=true;pinOldInput.hidden=true;pinSubmit.textContent='Unlock Dashboard';}
+}
+function unlockPinGate(){pinGate.classList.add('hidden');document.body.classList.remove('pin-locked');}
+function openPinManager(){showPinGate('change')}
+function cancelPinManager(){unlockPinGate()}
+function shakePinPanel(){pinPanel.classList.remove('shake');void pinPanel.offsetWidth;pinPanel.classList.add('shake')}
+pinForm.addEventListener('submit',async e=>{
+  e.preventDefault();if(pinBusy)return;const val=pinInput.value.trim();if(!/^\d{4,10}$/.test(val)){pinError.textContent='4-10 digits';shakePinPanel();return;}
+  pinBusy=true;pinSubmit.disabled=true;
+  try{
+    if(pinMode==='change')await window.KAIZEN_DB.adminChangePin(pinOldInput.value.trim(),val);
+    else await window.KAIZEN_DB.adminUnlock(val);
+    unlockPinGate();
+  }catch(err){pinError.textContent=err.message||'Invalid PIN';shakePinPanel();}
+  finally{pinBusy=false;pinSubmit.disabled=false;}
+});
+(async function initPinGate(){
+  const ok=await window.KAIZEN_DB.adminValidateSession();
+  if(ok)unlockPinGate();else showPinGate('unlock');
+})();
+renderProjects();
+fetchRemoteProjectsAndOrders({preserveLockedLocations:false});
+setInterval(()=>fetchRemoteProjectsAndOrders({preserveLockedLocations:true}),12000);
+</script>
+</body>
+</html>
