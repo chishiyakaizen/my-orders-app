@@ -1,0 +1,12 @@
+{
+  "background_color": "#ffffff",
+  "description": "my-orders-app",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "KAIZEN",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "KAIZEN",
+  "start_url": "/Homepage.html",
+  "theme_color": "#ffffff"
+}
